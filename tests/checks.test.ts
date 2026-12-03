@@ -5,7 +5,8 @@ import * as path from "node:path";
 
 import { envCheck, envfileCheck, envfileVarsCheck } from "../src/checks/env.js";
 import { dirExistsCheck, fileExistsCheck, writableCheck, diskSpaceCheck, fileContentCheck } from "../src/checks/filesystem.js";
-import { commandCheck, gitStatusCheck } from "../src/checks/process.js";
+import { commandCheck, execCheck, gitStatusCheck } from "../src/checks/process.js";
+import type { CheckResult } from "../src/types.js";
 import { sslCertCheck, portAvailableCheck } from "../src/checks/network.js";
 import * as net from "node:net";
 import * as cp from "node:child_process";
@@ -431,5 +432,49 @@ describe("commandCheck", () => {
   it("fail or warn when min version is too high", () => {
     const result = commandCheck("node", { minVersion: "99999.0" })();
     expect(["fail", "warn"]).toContain(result.status);
+  });
+});
+
+describe("execCheck", () => {
+  it("ok when the command exits 0", () => {
+    const result = execCheck('node -e "process.exit(0)"')() as CheckResult;
+    expect(result.status).toBe("ok");
+    expect(result.details?.exit_code).toBe(0);
+  });
+
+  it("fail when the exit code does not match expectedExitCode", () => {
+    const result = execCheck('node -e "process.exit(3)"')() as CheckResult;
+    expect(result.status).toBe("fail");
+    expect(result.message).toContain("exited with code 3");
+    expect(result.details?.exit_code).toBe(3);
+  });
+
+  it("ok when expectedExitCode matches a non-zero code", () => {
+    const result = execCheck('node -e "process.exit(3)"', { expectedExitCode: 3 })() as CheckResult;
+    expect(result.status).toBe("ok");
+  });
+
+  it("fail when stdout does not match stdoutMatch", () => {
+    const result = execCheck('node -e "console.log(\'hello\')"', {
+      stdoutMatch: /goodbye/,
+    })() as CheckResult;
+    expect(result.status).toBe("fail");
+    expect(result.message).toContain("stdout did not match");
+  });
+
+  it("ok when stdout matches stdoutMatch", () => {
+    const result = execCheck('node -e "console.log(\'hello world\')"', {
+      stdoutMatch: /hello/,
+    })() as CheckResult;
+    expect(result.status).toBe("ok");
+    expect(result.details?.stdout).toContain("hello world");
+  });
+
+  it("fails on timeout", () => {
+    const result = execCheck('node -e "setTimeout(() => {}, 2000)"', {
+      timeoutMs: 100,
+    })() as CheckResult;
+    expect(result.status).toBe("fail");
+    expect(result.message).toContain("timed out");
   });
 });

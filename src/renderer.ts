@@ -131,11 +131,20 @@ export function printResult(
   if (r.hint) {
     writeln(colorize(`    -> ${r.hint}`, useColor, DIM));
   }
+  if (verbose && r.details) {
+    for (const [key, value] of Object.entries(r.details)) {
+      writeln(colorize(`    ${key}: ${formatDetailValue(value)}`, useColor, DIM));
+    }
+  }
   if (r.status === "error" && verbose && r.exc_stack) {
     for (const line of r.exc_stack.split("\n")) {
       writeln(colorize(`    ${line}`, useColor, DIM));
     }
   }
+}
+
+function formatDetailValue(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value);
 }
 
 // ---------------------------------------------------------------------------
@@ -163,6 +172,7 @@ export function renderTap(results: InternalResult[]): string {
       if (r.status === "error") lines.push(`  severity: error`);
       lines.push(`  message: ${JSON.stringify(r.message)}`);
       if (r.hint) lines.push(`  hint: ${JSON.stringify(r.hint)}`);
+      if (r.details) lines.push(`  details: ${JSON.stringify(r.details)}`);
       lines.push(`  duration_ms: ${Math.round(r.duration_ms)}`);
       if (r.exc_stack) lines.push(`  stack: ${JSON.stringify(r.exc_stack)}`);
       lines.push("  ...");

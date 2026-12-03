@@ -220,6 +220,8 @@ A check function may return (sync or async):
 
 The `hint` field appears indented below the check line - use it for actionable fix instructions.
 
+Any result can also carry a `details` field - a plain object of structured diagnostic data (e.g. `{ expected, actual, host, port }`). It's not shown in the default human output but is included in `details` on `CheckRecord` / the JSON `checks[]` entries, the TAP diagnostic block, and (with `verbose: true`) printed under the check line.
+
 
 ## Running checks
 
@@ -464,6 +466,7 @@ Badges are colored only when writing to a TTY. In non-TTY mode (CI, pipes, redir
       "status": "fail",
       "message": "ANTHROPIC_API_KEY is not set",
       "hint": "Run: export ANTHROPIC_API_KEY=sk-ant-...",
+      "details": null,
       "tag": "auth",
       "duration_ms": 12.0,
       "is_slow": false,
@@ -504,7 +507,7 @@ not ok 2 - auth/api-key-set
 ok 3 - auth/api-key-format # SKIP depends on 'api-key-set' which failed
 ```
 
-Each test line uses the `tag/check-name` format. Skipped checks include a `# SKIP` directive with the reason. Failed and warn checks include a YAML block with `message`, `hint`, `duration_ms`, and optionally `stack` (for error status).
+Each test line uses the `tag/check-name` format. Skipped checks include a `# SKIP` directive with the reason. Failed and warn checks include a YAML block with `message`, `hint`, `details` (when set), `duration_ms`, and optionally `stack` (for error status).
 
 ### JUnit XML output
 
@@ -728,7 +731,7 @@ doctor.check("no-todo",     { tag: "filesystem" }, fileContentCheck("src/index.t
 ### process
 
 ```typescript
-import { commandCheck, gitStatusCheck } from "doctorkit-core/checks/process";
+import { commandCheck, execCheck, gitStatusCheck } from "doctorkit-core/checks/process";
 
 // Verify a command exists on PATH, optionally enforce a minimum version
 doctor.check("node",   { tag: "tools" }, commandCheck("node",   { minVersion: "18.0" }));
@@ -737,9 +740,15 @@ doctor.check("git",    { tag: "tools" }, commandCheck("git",   { minVersion: "2.
 
 // Working tree clean - fails when `git status --porcelain` reports changes
 doctor.check("git-clean", { tag: "tools" }, gitStatusCheck());
+
+// Run an arbitrary command and validate its exit code, stdout, or stderr
+doctor.check("migrations-applied", { tag: "tools" }, execCheck("npm run migrate:status", {
+  expectedExitCode: 0,
+  stdoutMatch: /up to date/,
+}));
 ```
 
-`commandCheck` uses `which` / `where` to locate the command and `child_process.execFileSync` to read its version output. `gitStatusCheck` shells out to `git status --porcelain`. No external dependencies required.
+`commandCheck` uses `which` / `where` to locate the command and `child_process.execFileSync` to read its version output. `gitStatusCheck` shells out to `git status --porcelain`. `execCheck` runs the given command through a shell (`child_process.spawnSync`) and validates its exit code (default: must be `0`) plus optional `stdoutMatch` / `stderrMatch` regexes; the command, exit code, and captured stdout/stderr are exposed on the result's `details`. No external dependencies required.
 
 
 ## CLI: doctorkit init
@@ -894,6 +903,7 @@ interface CheckRecord {
   status: "ok" | "warn" | "fail" | "error" | "skipped";
   message: string;
   hint: string | undefined;
+  details: Record<string, unknown> | undefined;
   tag: string;
   duration_ms: number;
   is_slow: boolean;
@@ -910,7 +920,8 @@ interface CheckRecord {
 interface CheckResult {
   status: "ok" | "warn" | "fail";
   message: string;
-  hint?: string;  // displayed on the next line for fail/warn
+  hint?: string;               // displayed on the next line for fail/warn
+  details?: Record<string, unknown>;  // structured diagnostic data - see "Return values"
 }
 ```
 

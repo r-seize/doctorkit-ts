@@ -50,6 +50,76 @@ export function commandCheck(
   };
 }
 
+export function execCheck(
+  command: string,
+  options: {
+    cwd?: string;
+    expectedExitCode?: number;
+    stdoutMatch?: RegExp;
+    stderrMatch?: RegExp;
+    timeoutMs?: number;
+  } = {},
+): CheckFn {
+  const expectedExitCode = options.expectedExitCode ?? 0;
+  const timeoutMs = options.timeoutMs ?? 5000;
+
+  return (): CheckResult => {
+    const result = cp.spawnSync(command, {
+      cwd: options.cwd,
+      timeout: timeoutMs,
+      shell: true,
+      encoding: "utf8",
+    });
+
+    const stdout = result.stdout ?? "";
+    const stderr = result.stderr ?? "";
+    const timedOut = result.error != null && (result.error as NodeJS.ErrnoException).code === "ETIMEDOUT";
+    const exitCode = timedOut ? null : result.status;
+
+    const details = {
+      command,
+      exit_code: exitCode,
+      stdout: truncate(stdout),
+      stderr: truncate(stderr),
+    };
+
+    if (timedOut) {
+      return {
+        status: "fail",
+        message: `${command} timed out after ${timeoutMs}ms`,
+        details,
+      };
+    }
+    if (exitCode !== expectedExitCode) {
+      return {
+        status: "fail",
+        message: `${command} exited with code ${exitCode}, expected ${expectedExitCode}`,
+        hint: stderr.trim().split("\n")[0] || undefined,
+        details,
+      };
+    }
+    if (options.stdoutMatch && !options.stdoutMatch.test(stdout)) {
+      return {
+        status: "fail",
+        message: `${command} stdout did not match ${options.stdoutMatch}`,
+        details,
+      };
+    }
+    if (options.stderrMatch && !options.stderrMatch.test(stderr)) {
+      return {
+        status: "fail",
+        message: `${command} stderr did not match ${options.stderrMatch}`,
+        details,
+      };
+    }
+    return { status: "ok", message: `${command} exited ${exitCode}`, details };
+  };
+}
+
+function truncate(s: string, max = 2000): string {
+  return s.length > max ? s.slice(0, max) + "…" : s;
+}
+
 export function gitStatusCheck(options: { cwd?: string } = {}): CheckFn {
   return (): CheckResult => {
     try {

@@ -206,6 +206,7 @@ function normalise(
     status: raw.status,
     message: raw.message,
     hint: raw.hint,
+    details: raw.details,
     tag: cd.tag,
     duration_ms: elapsed,
     is_slow: false,

@@ -10,6 +10,8 @@ export interface CheckResult {
   status: CheckStatus;
   message: string;
   hint?: string;
+  /** Structured diagnostic data (e.g. `{ expected, actual, host, port }`), surfaced in JSON/verbose output. */
+  details?: Record<string, unknown>;
 }
 
 /** Value returned by a fix function. */
@@ -148,6 +150,7 @@ export interface CheckRecord {
   status: CheckStatus;
   message: string;
   hint: string | undefined;
+  details: Record<string, unknown> | undefined;
   tag: string;
   duration_ms: number;
   is_slow: boolean;
@@ -171,6 +174,7 @@ export interface JsonOutput {
     status: CheckStatus;
     message: string;
     hint: string | null;
+    details: Record<string, unknown> | null;
     tag: string;
     duration_ms: number;
     is_slow: boolean;
@@ -226,6 +230,7 @@ export interface InternalResult {
   status: CheckStatus;
   message: string;
   hint: string | undefined;
+  details?: Record<string, unknown>;
   tag: string;
   duration_ms: number;
   skip_reason?: string;
